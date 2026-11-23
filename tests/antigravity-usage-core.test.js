@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseAntigravityQuota, quotaEnvironmentVariables } = require('../src/features/antigravity-usage/antigravity-usage-core.js');
+const { parseAntigravityQuota, quotaFailureText, quotaProcessOptions } = require('../src/features/antigravity-usage/antigravity-usage-core.js');
 
 /** `agy -p /quota --output-format json` on 2026-11-17 at 20:39 UTC, with the descriptions trimmed. */
 const LIVE_OUTPUT = JSON.stringify({
@@ -84,6 +84,43 @@ test('a status other than SUCCESS is a problem in agy\'s own words', () => {
     const { problem } = parseAntigravityQuota(JSON.stringify({ status: 'ERROR', response: 'Sign in required' }), new Date());
     assert.equal(problem, 'agy: Sign in required');
     assert.equal(parseAntigravityQuota(JSON.stringify({ status: 'ERROR' }), new Date()).problem, 'agy: status ERROR');
+    assert.equal(parseAntigravityQuota(JSON.stringify({ status: 'ERROR', response: '', error: '/quota failed' }), new Date()).problem, 'agy: /quota failed');
+});
+
+/** A failed `agy -p /quota --output-format json` on 2026-11-23, with the network broken for it; the message trimmed. */
+const FAILED_STDOUT = JSON.stringify({
+    conversation_id: '',
+    status: 'ERROR',
+    response: '',
+    error: '/quota failed: retrieving quota summary: failed to get load code assist response: lookup agentusage-test.invalid: no such host',
+    finished_reason: 'error',
+});
+const FAILED_STDERR =
+    'error: /quota failed: retrieving quota summary: failed to get load code assist response: lookup agentusage-test.invalid: no such host\r\n\r\n' +
+    '8:W1123 19:15:56.143343      38 cache.go:157] Cache(loadCodeAssistResponse): Singleflight refresh failed\r\n';
+
+test("a failed run is told in the error of agy's JSON answer", () => {
+    assert.equal(
+        quotaFailureText(FAILED_STDOUT, FAILED_STDERR),
+        '/quota failed: retrieving quota summary: failed to get load code assist response: lookup agentusage-test.invalid: no such host',
+    );
+});
+
+test('a failed run without a JSON answer is told in the first line of its error output', () => {
+    assert.equal(quotaFailureText('', 'Print mode: not logged in and no controlling terminal\r\nmore\r\n'), 'Print mode: not logged in and no controlling terminal');
+    assert.equal(quotaFailureText(JSON.stringify({ status: 'ERROR', error: ' ' }), 'error: no answer\n'), 'error: no answer');
+    assert.equal(quotaFailureText('', ''), '');
+});
+
+test('the quota read runs agy with no console or terminal, in the home folder, with its auto-update off', () => {
+    const given = { PATH: 'C:\\Users\\someone\\AppData\\Local\\agy\\bin', AGY_CLI_DISABLE_AUTO_UPDATE: 'false' };
+    const options = quotaProcessOptions({ homedir: 'C:\\Users\\someone', environmentVariables: given });
+    assert.equal(options.detached, true);
+    assert.equal(options.windowsHide, true);
+    assert.deepEqual(options.stdio, ['ignore', 'pipe', 'pipe']);
+    assert.equal(options.cwd, 'C:\\Users\\someone');
+    assert.deepEqual(options.env, { PATH: 'C:\\Users\\someone\\AppData\\Local\\agy\\bin', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
+    assert.equal(given.AGY_CLI_DISABLE_AUTO_UPDATE, 'false');
 });
 
 test('a bucket without a remaining fraction is dropped and named', () => {
@@ -98,10 +135,4 @@ test('a bucket without a remaining fraction is dropped and named', () => {
 
 test('an answer without groups is a problem', () => {
     assert.equal(parseAntigravityQuota(JSON.stringify({ status: 'SUCCESS', command: {} }), new Date()).problem, 'agy answered without quota groups');
-});
-
-test("the quota read turns agy's auto-update off and keeps every other variable", () => {
-    const given = { PATH: 'C:\\Users\\someone\\AppData\\Local\\agy\\bin', AGY_CLI_DISABLE_AUTO_UPDATE: 'false' };
-    assert.deepEqual(quotaEnvironmentVariables(given), { PATH: 'C:\\Users\\someone\\AppData\\Local\\agy\\bin', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
-    assert.equal(given.AGY_CLI_DISABLE_AUTO_UPDATE, 'false');
 });

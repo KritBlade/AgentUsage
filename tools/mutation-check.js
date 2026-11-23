@@ -52,6 +52,8 @@ const MUTANTS = [
     ["Grok's expiry check (D9)", 'src/features/grok-usage/grok-usage-core.js', 'session.expiresAt.getTime() <= now.getTime()', 'session.expiresAt.getTime() < now.getTime() - 86400000'],
     ["agy's remaining_fraction inversion", 'src/features/antigravity-usage/antigravity-usage-core.js', 'toUsedPercent((1 - remaining) * 100)', 'toUsedPercent(remaining * 100)'],
     ["agy's auto-update off for the quota read", 'src/features/antigravity-usage/antigravity-usage-core.js', "[AUTO_UPDATE_OFF_VARIABLE]: 'true'", "[AUTO_UPDATE_OFF_VARIABLE]: 'false'"],
+    ['agy run with no console or terminal (D22)', 'src/features/antigravity-usage/antigravity-usage-core.js', 'detached: true,', 'detached: false,'],
+    ["a failed agy run told in its JSON answer's error", 'src/features/antigravity-usage/antigravity-usage-core.js', 'return (answerErrorText(readAnswer(stdout).answer) ?? ', 'return ('],
     ['the keychain account rule', CLAUDE, 'PLAIN_ACCOUNT_NAME.test(name) ? name', 'name ? name'],
     ["Codex's weekly by length (D4)", 'src/features/codex-usage/codex-usage-core.js', 'minutes >= WEEKLY_MIN_MINUTES', 'minutes > 999999'],
     ["Claude's model windows", CLAUDE, "if (item?.kind !== 'weekly_scoped') continue;", "if (item?.kind !== 'weekly_all') continue;"],
