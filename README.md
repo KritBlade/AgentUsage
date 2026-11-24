@@ -46,7 +46,7 @@ its links, or press Escape. Resting the mouse on the item opens the same popup a
 | Claude Code | `GET api.anthropic.com/api/oauth/usage` | Read where Claude Code keeps it (see below). |
 | Codex | `codex -s read-only -a never app-server`, JSON-RPC `account/rateLimits/read` | None: Codex reads and renews its own login. |
 | Grok | `GET cli-chat-proxy.grok.com/v1/billing?format=credits` | `auth.json` in `GROK_HOME` (default `~/.grok`), used only while unexpired; grok renews it (below). |
-| Antigravity | `agy -p /quota --output-format json`, with `AGY_CLI_DISABLE_AUTO_UPDATE=true` and no console or terminal | None: agy signs itself in. |
+| Antigravity | `agy -p /quota --output-format json`, with `AGY_CLI_DISABLE_AUTO_UPDATE=true`, run only while `oauth2.googleapis.com` can be reached | None: agy signs itself in. |
 
 **Claude Code's token** is taken from the first of these that holds it:
 1. `CLAUDE_CODE_OAUTH_TOKEN`.
@@ -63,10 +63,17 @@ does Grok read "token expired" until you run `grok` and sign in.
 **agy's auto-update is off for AgentUsage's reads.** About every 15 minutes, an `agy` run starts agy's background
 updater, which on Windows flashes a console window on the desktop. agy still updates itself when you run it.
 
-**AgentUsage's reads never open a sign-in page.** agy runs with no console or terminal, so when it cannot renew its
-sign-in (after the PC wakes from sleep, before the network is back) it fails the read instead of opening Google's
-sign-in page in your browser. The retry 2 minutes later goes through once the network is back. When agy's sign-in
-has truly lapsed, Antigravity shows agy's error in the popup until you run `agy` and sign in.
+**AgentUsage's reads keep agy from opening Google's sign-in page.** Whenever agy cannot renew its token, as right after
+the PC wakes from sleep and before the network is back, it opens Google's sign-in page in your browser. So:
+- AgentUsage runs agy only once it can connect to `oauth2.googleapis.com`, the server agy renews its token with.
+  Otherwise the read fails, and the retry 2 minutes later goes through once the network is back.
+- On Windows, agy runs without the Windows system folders on its PATH, so it cannot find `rundll32`, which opens the
+  page.
+- A run that asks for a sign-in anyway is stopped at once, and the popup says to run `agy` and sign in.
+
+On macOS only the network check applies: if agy's sign-in has truly lapsed, a read there can still open the page,
+about once per retry (2 minutes, doubling to an hour). On a network that reaches Google only through a proxy, the check
+fails and Antigravity is not read.
 
 **What is sent where:** tokens go only to their own service, and are never stored or logged. The usage endpoints are
 unofficial and can change without notice.

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseAntigravityQuota, quotaFailureText, quotaProcessOptions } = require('../src/features/antigravity-usage/antigravity-usage-core.js');
+const { isSignInRequest, parseAntigravityQuota, quotaFailureText, quotaProcessOptions } = require('../src/features/antigravity-usage/antigravity-usage-core.js');
 
 /** `agy -p /quota --output-format json` on 2026-11-17 at 20:39 UTC, with the descriptions trimmed. */
 const LIVE_OUTPUT = JSON.stringify({
@@ -112,15 +112,41 @@ test('a failed run without a JSON answer is told in the first line of its error 
     assert.equal(quotaFailureText('', ''), '');
 });
 
-test('the quota read runs agy with no console or terminal, in the home folder, with its auto-update off', () => {
-    const given = { PATH: 'C:\\Users\\someone\\AppData\\Local\\agy\\bin', AGY_CLI_DISABLE_AUTO_UPDATE: 'false' };
-    const options = quotaProcessOptions({ homedir: 'C:\\Users\\someone', environmentVariables: given });
-    assert.equal(options.detached, true);
+test('the quota read runs agy hidden, in the home folder, with its auto-update off', () => {
+    const given = { PATH: '/Users/someone/.local/bin:/usr/bin:/bin', AGY_CLI_DISABLE_AUTO_UPDATE: 'false' };
+    const options = quotaProcessOptions({ homedir: '/Users/someone', environmentVariables: given, platform: 'darwin' });
     assert.equal(options.windowsHide, true);
     assert.deepEqual(options.stdio, ['ignore', 'pipe', 'pipe']);
-    assert.equal(options.cwd, 'C:\\Users\\someone');
-    assert.deepEqual(options.env, { PATH: 'C:\\Users\\someone\\AppData\\Local\\agy\\bin', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
+    assert.equal(options.cwd, '/Users/someone');
+    assert.deepEqual(options.env, { PATH: '/Users/someone/.local/bin:/usr/bin:/bin', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
     assert.equal(given.AGY_CLI_DISABLE_AUTO_UPDATE, 'false');
+});
+
+test("on Windows agy's PATH leaves out the system folders that hold rundll32, and keeps every other folder", () => {
+    const given = {
+        Path: 'C:\\Users\\someone\\AppData\\Local\\agy\\bin;C:\\WINDOWS\\system32;C:\\WINDOWS;C:\\WINDOWS\\System32\\Wbem;C:\\Windows\\SysWOW64\\;D:\\Program Files\\Git\\cmd',
+        SystemRoot: 'C:\\WINDOWS',
+    };
+    const options = quotaProcessOptions({ homedir: 'C:\\Users\\someone', environmentVariables: given, platform: 'win32' });
+    assert.equal(options.env.Path, 'C:\\Users\\someone\\AppData\\Local\\agy\\bin;C:\\WINDOWS;C:\\WINDOWS\\System32\\Wbem;D:\\Program Files\\Git\\cmd');
+    assert.equal(options.env.PATH, undefined);
+    assert.equal(options.env.SystemRoot, 'C:\\WINDOWS');
+    assert.match(given.Path, /system32;/);
+});
+
+test('a sign-in request is seen on the error output, whether agy waits for it or refuses the read', () => {
+    assert.equal(isSignInRequest('Authentication required. Please visit the URL to log in:\n  https://accounts.google.com/o/oauth2/auth?access_type=offline\n'), true);
+    assert.equal(isSignInRequest("Error: authentication required. Run 'agy' to log in.\nerror: authentication failed or timed out\n"), true);
+    assert.equal(isSignInRequest(FAILED_STDERR), false);
+});
+
+test("a failed run's error output is told without agy's log lines", () => {
+    const stderr =
+        'ERROR: logging before google.Init: E1124 10:53:41.855601       1 main.go:784] Failed to redirect output for CLI: creating log file directory: mkdir \\\\.\\nul: The system cannot find the path specified.\r\n' +
+        '8:W1123 19:15:56.143343      38 cache.go:157] Cache(userInfo): Singleflight refresh failed\r\n' +
+        'error: /quota failed: retrieving quota summary\r\n';
+    assert.equal(quotaFailureText('', stderr), 'error: /quota failed: retrieving quota summary');
+    assert.equal(quotaFailureText('', 'E1124 10:53:41.855601       1 main.go:784] only a log line\n'), '');
 });
 
 test('a bucket without a remaining fraction is dropped and named', () => {

@@ -1,8 +1,8 @@
 'use strict';
 /**
  * agy's `/quota` read (`agy -p /quota --output-format json`), as pure functions: the process options it runs with, its
- * answer (model groups, each with a 5-hour and a weekly bucket that give the fraction remaining), and its words when it
- * fails.
+ * answer (model groups, each with a 5-hour and a weekly bucket that give the fraction remaining), its words when it
+ * fails, and whether it asked for a sign-in.
  */
 const { toUsedPercent, parseIsoResetTime } = require('../../shared/usage-window.js');
 
@@ -35,28 +35,57 @@ function groupCompactLabel(label) {
     return rest ? `${match.icons} ${rest}` : match.icons;
 }
 
+/**
+ * When agy cannot renew its token, for example right after the PC wakes from sleep and before DNS is back, it starts an
+ * interactive sign-in even in print mode, with or without a terminal: it opens Google's sign-in page in the browser,
+ * prints this line on its error output, and waits for the sign-in.
+ */
+const SIGN_IN_REQUEST = /authentication required/i;
+/**
+ * The folders that hold `rundll32`, which agy on Windows runs by name, through PATH, to open its sign-in page. Without
+ * them agy logs `Failed to open browser` and opens nothing; the quota read needs nothing from them.
+ */
+const WINDOWS_SYSTEM_FOLDER = /\\(System32|SysWOW64)\\?$/i;
+/** One of agy's own log lines, which it prints on its error output before its message. */
+const AGY_LOG_LINE = /^(?:ERROR: logging before google\.Init: )?(?:\d+:)?[IWEF]\d{4} \d\d:\d\d:\d\d/;
+
 function firstLine(text) {
     return String(text).trim().split('\n')[0]?.trim() ?? '';
 }
 
+/** The first line of agy's error output that is not one of its log lines; empty when there is none. */
+function firstMessageLine(text) {
+    const lines = String(text).split('\n').map((line) => line.trim());
+    return lines.find((line) => line && !AGY_LOG_LINE.test(line)) ?? '';
+}
+
+/** The environment variables with PATH's Windows system folders left out on Windows, so agy cannot find `rundll32`. */
+function withoutBrowserLauncher(environmentVariables, platform) {
+    if (platform !== 'win32') return environmentVariables;
+    const pathName = Object.keys(environmentVariables).find((name) => name.toUpperCase() === 'PATH');
+    if (pathName === undefined) return environmentVariables;
+    const kept = String(environmentVariables[pathName])
+        .split(';')
+        .filter((folder) => !WINDOWS_SYSTEM_FOLDER.test(folder.trim()));
+    return { ...environmentVariables, [pathName]: kept.join(';') };
+}
+
 /**
- * The `spawn` options the quota read runs with: in the home folder, with agy's auto-update off, and with no console or
- * terminal.
- * agy decides whether it may sign in interactively by opening its terminal: `CONIN$` on Windows, `/dev/tty` on macOS.
- * `windowsHide` alone hides the console window, but agy still has a console, so `CONIN$` opens. When the PC wakes from
- * sleep before DNS is back, agy cannot renew its token and opens Google's sign-in page in the browser.
- * `detached` starts agy with no console on Windows (`DETACHED_PROCESS`) and in a new session with no controlling
- * terminal on macOS. agy then fails the read with "no controlling terminal; cannot complete interactive login", and a
- * later read succeeds once the network is back.
+ * The `spawn` options the quota read runs with: hidden, in the home folder, with agy's auto-update off and, on Windows,
+ * no way for agy to open its sign-in page (`withoutBrowserLauncher`).
  */
-function quotaProcessOptions({ homedir, environmentVariables }) {
+function quotaProcessOptions({ homedir, environmentVariables, platform }) {
     return {
         cwd: homedir,
-        env: { ...environmentVariables, [AUTO_UPDATE_OFF_VARIABLE]: 'true' },
+        env: { ...withoutBrowserLauncher(environmentVariables, platform), [AUTO_UPDATE_OFF_VARIABLE]: 'true' },
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
-        detached: true,
     };
+}
+
+/** True once agy's error output shows it has started an interactive sign-in, or refused a read for want of one. */
+function isSignInRequest(stderr) {
+    return SIGN_IN_REQUEST.test(String(stderr));
 }
 
 /** agy's JSON answer, or a problem quoting what it printed instead. */
@@ -75,10 +104,10 @@ function answerErrorText(answer) {
 
 /**
  * agy's own words for a run that exited with an error: the `error` of its JSON answer, else the first line of its error
- * output, which also carries agy's log lines. Empty when agy printed nothing.
+ * output that is not one of its log lines. Empty when agy printed nothing else.
  */
 function quotaFailureText(stdout, stderr) {
-    return (answerErrorText(readAnswer(stdout).answer) ?? firstLine(stderr || stdout)).slice(0, 300);
+    return (answerErrorText(readAnswer(stdout).answer) ?? firstMessageLine(stderr || stdout)).slice(0, 300);
 }
 
 /**
@@ -120,4 +149,4 @@ function parseAntigravityQuota(stdout, fetchedAt) {
     return { snapshot: { agentId: 'antigravity', windows, fetchedAt }, droppedBuckets };
 }
 
-module.exports = { parseAntigravityQuota, quotaFailureText, quotaProcessOptions };
+module.exports = { isSignInRequest, parseAntigravityQuota, quotaFailureText, quotaProcessOptions };
