@@ -2,7 +2,7 @@
 	"name": "agent-usage",
 	"displayName": "AgentUsage",
 	"description": "Usage limits of the Claude Code, Codex, Grok and Antigravity CLIs as traffic-light dots in the status bar, with every agent's details in a popup.",
-	"version": "0.4.6",
+	"version": "0.4.7",
 	"publisher": "kritblade",
 	"license": "AGPL-3.0-or-later",
 	"icon": "images/agent-usage-icon.png",
@@ -71,7 +71,7 @@
 						}
 					},
 					"default": {},
-					"markdownDescription": "Dots on the status bar. **To choose them, click AgentUsage's item in the status bar, then click Status bar dots in the popup.** It lists every window with a reading, new ones included, and saves your choice here. **None checked**: the dots are placed automatically. Each connected agent gets an equal share of `#agentUsage.maxStatusBarDots#` (with four agents, one each), and the first agent in `#agentUsage.agents#` takes any left over. **Some checked**: exactly the checked dots show, up to the maximum."
+					"markdownDescription": "Dots on the status bar. **To choose them, click AgentUsage's item in the status bar, then click Status bar dots in the popup.** It lists every window with a reading, new ones included, and saves your choice here. **None checked**: the dots are placed automatically. Each connected agent gets an equal share of `#agentUsage.maxStatusBarDots#` (with four agents, one each), and the first agent in `#agentUsage.agents#` takes any left over. **Some checked**: exactly the checked dots show, up to the maximum, and only the agents with a checked dot are read: an agent with none never runs its CLI or asks for a sign-in. The checklist lists those agents under Not read, to check one back."
 				},
 				"agentUsage.maxStatusBarDots": {
 					"order": 2,
@@ -106,7 +106,7 @@
 						"grok",
 						"antigravity"
 					],
-					"markdownDescription": "Agents to read, in status bar order. When no dot is checked in `#agentUsage.statusBarDots#`, the first connected agent takes the dots left over."
+					"markdownDescription": "Agents AgentUsage may read, in status bar order. With dots checked in `#agentUsage.statusBarDots#`, only the agents here with a checked dot are read; with none checked, every agent here is read, and the first connected one takes the dots left over."
 				},
 				"agentUsage.refreshIntervalSeconds": {
 					"order": 5,

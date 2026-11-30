@@ -1,8 +1,8 @@
 'use strict';
 /**
- * Activates src/index.js against a stand-in for the editor API and four stand-in agents that read nothing, then runs
- * the registered commands and records, in order, what they did to the status bar item and which editor commands
- * they ran.
+ * Activates src/index.js against a stand-in for the editor API and four stand-in agents that read nothing but count
+ * their reads, then runs the registered commands and records, in order, what they did to the status bar item and which
+ * editor commands they ran, or changes a setting and counts the reads that follow.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,9 +14,11 @@ const MANIFEST = require('../package.json');
 const DECLARED = MANIFEST.contributes.configuration.properties;
 const AGENT_FEATURE = /[\\/]features[\\/](claude|codex|grok|antigravity)-usage[\\/]index\.js$/;
 
-function createEditorStandIn() {
+/** `settings`: values by full key, such as `agentUsage.statusBarDots`, read in place of the declared defaults. */
+function createEditorStandIn(settings) {
     const calls = [];
     const handlers = new Map();
+    const configurationListeners = [];
     const item = {
         show: () => calls.push(['item.show']),
         hide: () => calls.push(['item.hide']),
@@ -49,17 +51,29 @@ function createEditorStandIn() {
         },
         workspace: {
             getConfiguration: (section) => ({
-                get: (key) => DECLARED[`${section}.${key}`]?.default,
+                get: (key) => {
+                    const fullKey = `${section}.${key}`;
+                    return fullKey in settings ? settings[fullKey] : DECLARED[fullKey]?.default;
+                },
                 inspect: (key) => ({ defaultValue: DECLARED[`${section}.${key}`]?.default }),
                 update: async () => {},
             }),
-            onDidChangeConfiguration: () => ({ dispose() {} }),
+            onDidChangeConfiguration: (listener) => {
+                configurationListeners.push(listener);
+                return { dispose() {} };
+            },
         },
     };
-    return { editor, item, calls, handlers };
+    /** Tells the extension that one setting, given by its full key, has changed. */
+    function changeSetting(fullKey) {
+        const event = { affectsConfiguration: (section) => fullKey === section || fullKey.startsWith(`${section}.`) };
+        for (const listener of configurationListeners) listener(event);
+    }
+    return { editor, item, calls, handlers, settings, changeSetting, readCounts: {} };
 }
 
-function standInAgent(id) {
+/** An agent that reads nothing and answers not connected, counting its reads in `readCounts`. */
+function standInAgent(id, readCounts) {
     return {
         [`${id}Agent`]: Object.freeze({
             id,
@@ -68,13 +82,16 @@ function standInAgent(id) {
             icon: 'circle',
             cliCommand: id,
             automaticDotOrder: Object.freeze([]),
-            readUsage: async () => ({ isOk: false, reason: 'not-connected' }),
+            readUsage: async () => {
+                readCounts[id] = (readCounts[id] ?? 0) + 1;
+                return { isOk: false, reason: 'not-connected' };
+            },
         }),
     };
 }
 
-function activateWithStandIns(t) {
-    const standIn = createEditorStandIn();
+function activateWithStandIns(t, settings = {}) {
+    const standIn = createEditorStandIn(settings);
     for (const modulePath of Object.keys(require.cache)) {
         if (modulePath.startsWith(SOURCE_ROOT)) delete require.cache[modulePath];
     }
@@ -82,7 +99,7 @@ function activateWithStandIns(t) {
     Module._load = function loadWithStandIns(request, parent, ...rest) {
         if (request === 'vscode') return standIn.editor;
         const agentMatch = AGENT_FEATURE.exec(request);
-        if (agentMatch) return standInAgent(agentMatch[1]);
+        if (agentMatch) return standInAgent(agentMatch[1], standIn.readCounts);
         return originalLoad.call(this, request, parent, ...rest);
     };
     const context = { subscriptions: [], extension: { id: 'kritblade.agent-usage' } };
@@ -129,4 +146,14 @@ test('each popup link closes the popup before it acts', async (t) => {
         if (action) assert.deepEqual(calls[2], action, `${commandId} then acts`);
         await settle();
     }
+});
+
+test('a change to the checked dots reads at once, and never an agent without a checked dot', async (t) => {
+    const standIn = activateWithStandIns(t, { 'agentUsage.statusBarDots': { 'codex/session': true } });
+    await settle();
+    assert.deepEqual(standIn.readCounts, { codex: 1 });
+    standIn.settings['agentUsage.statusBarDots'] = { 'codex/session': true, 'antigravity/gemini-5h': true };
+    standIn.changeSetting('agentUsage.statusBarDots');
+    await settle();
+    assert.deepEqual(standIn.readCounts, { codex: 2, antigravity: 1 });
 });

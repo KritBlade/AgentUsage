@@ -1,10 +1,11 @@
 'use strict';
 /**
- * What AgentUsage shows, as pure functions: which windows get the status bar's dots, the status text, the hover
- * markdown, and the dot checklist's entries.
+ * What AgentUsage shows, as pure functions: which agents are read, which windows get the status bar's dots, the status
+ * text, the hover markdown, and the dot checklist's entries.
  *
  * An agent state is `{ agent, lastResult?, lastSnapshot?, backoff }`, as usage polling keeps it; `agent` carries `id`,
  * `displayName`, `statusBarName`, `icon`, `cliCommand` and `automaticDotOrder`. A dot key is `<agent id>/<window id>`.
+ * An unread agent is an enabled agent left unread because dots are checked and none of them is its own.
  */
 
 const WARNING_PERCENT = 80;
@@ -72,6 +73,17 @@ function escapeMarkdown(text) {
 
 function dotKey(agentId, windowId) {
     return `${agentId}/${windowId}`;
+}
+
+/**
+ * The agents to read, in settings order: every enabled agent while placement is automatic, otherwise only those with a
+ * checked dot, so an agent without one never runs its CLI or asks for a sign-in.
+ * @param {{ agents: string[], checkedDotKeys: string[] }} settings  `agents`: the enabled agent ids
+ * @returns {string[]}
+ */
+function agentIdsToRead({ agents, checkedDotKeys }) {
+    if (checkedDotKeys.length === 0) return agents;
+    return agents.filter((agentId) => checkedDotKeys.some((key) => key.startsWith(dotKey(agentId, ''))));
 }
 
 /** True when the agent's last read failed for a reason other than not being connected. */
@@ -228,15 +240,16 @@ function notConnectedText(state) {
 }
 
 /**
- * The hover: one block per agent with a reading or a failed read, then the agents not connected, then the agents
- * not read yet, then the command links.
+ * The hover: one block per agent with a reading or a failed read, then the agents not connected, then the unread
+ * agents, then the agents not read yet, then the command links.
  * @param {{
  *   states: object[],
+ *   unreadAgents: object[],
  *   now: Date,
  *   commandIds: { refresh: string, openSettings: string, chooseStatusBarDots: string, showLog: string },
- * }} input
+ * }} input  `states`: the agents read; `unreadAgents`: the descriptors of the unread agents
  */
-function buildHoverMarkdown({ states, now, commandIds }) {
+function buildHoverMarkdown({ states, unreadAgents, now, commandIds }) {
     const blocks = [];
     const notConnected = [];
     const notReadYet = [];
@@ -246,8 +259,11 @@ function buildHoverMarkdown({ states, now, commandIds }) {
         else notConnected.push(state);
     }
     if (notConnected.length > 0) blocks.push(`**Not connected:** ${notConnected.map(notConnectedText).join(' · ')}`);
+    if (unreadAgents.length > 0) {
+        blocks.push(`**Not read (no dot checked):** ${unreadAgents.map((agent) => agent.displayName).join(' · ')}`);
+    }
     if (notReadYet.length > 0) blocks.push(`Reading ${notReadYet.join(', ')}…`);
-    if (states.length === 0) blocks.push('No agent is enabled in `agentUsage.agents`.');
+    if (states.length === 0 && unreadAgents.length === 0) blocks.push('No agent is enabled in `agentUsage.agents`.');
     blocks.push(
         [
             `[$(refresh) Refresh](command:${commandIds.refresh})`,
@@ -261,11 +277,13 @@ function buildHoverMarkdown({ states, now, commandIds }) {
 
 /**
  * The dot checklist: every window with a reading, grouped by agent, each checked when its key is in `checkedKeys`.
- * Checked keys that no reading offers follow under "No reading now", still checked, so accepting keeps them.
- * @param {{ states: object[], checkedKeys: string[], now: Date }} input
+ * Each unread agent follows under "Not read (no dot checked)" as one entry; checking it checks the first window of its
+ * automatic order, so the agent is read again. Checked keys that no reading offers follow under "No reading now", still
+ * checked, so accepting keeps them.
+ * @param {{ states: object[], unreadAgents: object[], checkedKeys: string[], now: Date }} input  as for the hover
  * @returns {({ isSeparator: true, label: string } | { label: string, description: string, value: string, isPicked: boolean })[]}
  */
-function buildDotPickerEntries({ states, checkedKeys, now }) {
+function buildDotPickerEntries({ states, unreadAgents, checkedKeys, now }) {
     const checked = new Set(checkedKeys);
     const offeredKeys = new Set();
     const entries = [];
@@ -285,10 +303,21 @@ function buildDotPickerEntries({ states, checkedKeys, now }) {
             });
         }
     }
-    const unreadKeys = [...checked].filter((key) => !offeredKeys.has(key));
-    if (unreadKeys.length > 0) {
+    if (unreadAgents.length > 0) {
+        entries.push({ isSeparator: true, label: 'Not read (no dot checked)' });
+        for (const agent of unreadAgents) {
+            entries.push({
+                label: agent.displayName,
+                description: 'check to read it and show its first window',
+                value: dotKey(agent.id, agent.automaticDotOrder[0]),
+                isPicked: false,
+            });
+        }
+    }
+    const missingKeys = [...checked].filter((key) => !offeredKeys.has(key));
+    if (missingKeys.length > 0) {
         entries.push({ isSeparator: true, label: 'No reading now' });
-        for (const key of unreadKeys) entries.push({ label: key, description: 'stays checked until unchecked', value: key, isPicked: true });
+        for (const key of missingKeys) entries.push({ label: key, description: 'stays checked until unchecked', value: key, isPicked: true });
     }
     return entries;
 }
@@ -299,6 +328,7 @@ module.exports = {
     formatRemaining,
     formatAge,
     formatClock,
+    agentIdsToRead,
     placeDots,
     placedDotKeys,
     buildStatusText,

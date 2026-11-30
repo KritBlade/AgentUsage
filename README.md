@@ -1,7 +1,7 @@
 # AgentUsage
 
 Usage limits of four coding-agent CLIs (Claude Code, Codex, Grok and Antigravity's `agy`) as traffic-light dots in
-the VS Code status bar. Click the item for every agent's details.
+the VS Code status bar. Click the item for the details of every agent it reads.
 
 ````
 ✦ Claude 🟢 5h 27% | 🤖 Codex 🟢 5h 11% | ⚡ Grok 🟢 Weekly 16% | 🚀 Antigravity 🟢 Gemini 5h 8%
@@ -13,7 +13,10 @@ the VS Code status bar. Click the item for every agent's details.
   checklist lists every window with a reading, with live percentages, so a new window appears in it as soon as an
   agent reports it. Exactly the checked ones show, up to `agentUsage.maxStatusBarDots` (4). The choice is saved in
   `agentUsage.statusBarDots`; the settings page has no checkboxes for it.
-- **With nothing checked**, the dots are placed automatically, shared fairly between the agents that have a reading:
+- **An agent with no checked dot is not read**: its CLI never runs, so it cannot open a sign-in page. The checklist
+  lists it under **Not read (no dot checked)**; checking it reads it again and shows its first window.
+- **With nothing checked**, every enabled agent is read, and the dots are placed automatically, shared fairly between
+  the agents that have a reading:
   - one agent shows its windows (Claude: 5h, Weekly, Fable);
   - two agents get two dots each;
   - four agents get one each;
@@ -29,10 +32,11 @@ the VS Code status bar. Click the item for every agent's details.
 
 ## The popup
 
-Click the status bar item and the popup opens at once. Every enabled agent appears in it:
+Click the status bar item and the popup opens at once. Every agent that is read appears in it:
 - One table per agent: each window's bar, percentage, time to reset and reset time, then when it was last read.
 - Under the table: Grok's split between GrokChat and GrokBuild, and Codex's free rate-limit resets.
 - A line naming the agents that are not connected, with what to run.
+- A line naming the agents not read because none of their dots is checked.
 - Links: Refresh, Settings, Status bar dots, Log.
 
 The popup shows the last reading and never reads when it opens. It stays open until you click elsewhere, click one of
@@ -82,10 +86,10 @@ unofficial and can change without notice.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `agentUsage.statusBarDots` | none checked | the dots chosen with **Status bar dots** in the popup, saved as `"<agent>/<window id>": true`; none checked places the dots automatically. `session` is the 5-hour window; Antigravity's `3p` is its Claude and GPT group |
+| `agentUsage.statusBarDots` | none checked | the dots chosen with **Status bar dots** in the popup, saved as `"<agent>/<window id>": true`; only agents with a checked dot are read. None checked reads every enabled agent and places the dots automatically. `session` is the 5-hour window; Antigravity's `3p` is its Claude and GPT group |
 | `agentUsage.maxStatusBarDots` | `4` | most dots the status bar shows (1–8) |
 | `agentUsage.isAgentNameShown` | on | each agent's name beside its icon; off shows the icons only |
-| `agentUsage.agents` | all four | agents to read, in status bar order |
+| `agentUsage.agents` | all four | agents that may be read, in status bar order; with dots checked, only those with a checked dot are |
 | `agentUsage.refreshIntervalSeconds` | `60` | seconds between reads (at least 30). Each VS Code window reads on its own |
 | `agentUsage.codexCommand` | `codex` | the Codex command, on VS Code's PATH or a full path |
 | `agentUsage.grokCommand` | `grok` | the Grok command, started only when Grok's token has expired, so grok renews it; on VS Code's PATH or a full path |

@@ -1,16 +1,18 @@
 # AgentUsage — one status bar item for the usage limits of every coding-agent CLI
 
-**v0.14 — two guards keep agy's reads from opening Google's sign-in page when the PC wakes from sleep.**
-- After a wake, before DNS was back, agy could not renew its token and opened "Sign in with Google: continue to Google
-  Antigravity" in Chrome, one tab per VS Code window (§1). Now (D22):
-  - AgentUsage runs agy only once it can connect to `oauth2.googleapis.com`; otherwise the read fails, and the retry
-    2 minutes later goes through.
-  - On Windows agy cannot find `rundll32`, so it cannot open the page at all.
-  - A run that asks for a sign-in is stopped at once; the popup says to run `agy` and sign in.
-- A failed agy read shows the `error` of agy's JSON answer, else its first line that is not one of agy's log lines.
-- Shipped as 0.4.6 and installed on Windows; each open VS Code window runs it after **Developer: Reload Window**. The
+**v0.15 — an agent with no checked dot is not read, so its CLI never runs and never asks for a sign-in.**
+- With dots checked, AgentUsage still read every agent in `agentUsage.agents`; the dots chose only what the status bar
+  showed. Antigravity had no checked dot, yet `agy` ran each minute and the popup read "agy needs a sign-in" (D23).
+- Now (D23):
+  - with any dot checked, only the agents with a checked dot are read; with none checked, every enabled agent is read,
+    as automatic placement needs (§6);
+  - the popup names the unread agents in one line, **Not read (no dot checked)**, in place of their tables (§4);
+  - the checklist lists them under the same heading; checking one checks its first window, and a change to the
+    checked dots reads at once (§5, §6).
+- Built as 0.4.7 and installed on Windows; each open VS Code window runs it after **Developer: Reload Window**. The
   Mac still runs 0.4.4.
 - Owed:
+  - your look after the reload: Antigravity under Not read, and no `agy` started (V2);
   - the check after a real wake: no tab, and no `rundll32` started by agy (A4);
   - on the Mac, which command agy opens the page with (D22);
   - your check that `grok` starts with no sign-in prompt after P2's renewal (P2);
@@ -26,9 +28,10 @@ AgentUsage shows how much of each coding agent's usage limits is spent: Claude C
 - With four agents, each gets one.
 - A dot left over goes to the first agent, Claude by default.
 
-Once the user checks dots, exactly those show, so the user decides, for example, that Codex shows Weekly and Grok shows
-nothing. Clicking any dot opens a popup at once with every connected agent; it is VS Code's own hover for the
-item, which resting the mouse also opens, after VS Code's delay. It shows:
+Once the user checks dots, exactly those show, and only the agents with a checked dot are read, so the user decides,
+for example, that Codex shows Weekly and Grok is not read at all. Clicking any dot opens a popup at once with every
+connected agent that is read; it is VS Code's own hover for the item, which resting the mouse also opens, after VS
+Code's delay. It shows:
 - each window with its bar, percentage and reset time;
 - when the agent was last read, and why a read failed;
 - links to refresh, the settings page, the dot checklist and the log.
@@ -47,7 +50,8 @@ the last numbers and marks nothing in the status bar, because only an expired to
   and that's why i want to fork".
 - **Four agents: Grok CLI, Claude Code CLI, agy CLI, Codex CLI** (2026-11-17).
 - **The user chooses which dots the status bar shows** (2026-11-17).
-- **The hover lists every connected agent and its usage** (2026-11-17).
+- **The hover lists every connected agent that is read, and its usage** (2026-11-17); an agent with no checked dot is
+  not read (D23).
 - **A plan comes first, in mvu-helper's plan style** (2026-11-17).
 - **D1 — Claude's default dots are 5h, Weekly, Fable** (2026-11-17).
 - **D2 — at most four dots, shared between the connected agents** (2026-11-17): "When we have 2 agents, user will have
@@ -118,6 +122,17 @@ the last numbers and marks nothing in the status bar, because only an expired to
       a sign-in: run agy and sign in", so retries back off to an hour rather than run every minute.
   - **Not covered**: on macOS, a sign-in that has truly lapsed still opens the page about once per retry; agy there
     opens it with a command not yet seen. A network that reaches Google only through a proxy fails the check.
+- **D23 — an agent with no checked dot is not read** (2026-11-30): "it seems even if it's bubble is not selected, it's
+  still trying to login....i believe all agent would have the same issue as we didn't guard on that if bubble is not
+  selected".
+  - **Why**: the dots chose only what the status bar showed, and polling read every agent in `agentUsage.agents`. So
+    `agy` ran each minute for an Antigravity with no dot, and could ask for a sign-in.
+  - **How**: one rule for every agent, `agentIdsToRead` in usage display, which polling is given at startup. With any
+    dot checked, only the agents with a checked dot are read; with none checked, every enabled agent is, because
+    automatic placement needs their readings. An unread agent keeps its backoff, so checking it back does not cut an
+    error's wait.
+  - **Seen**: the popup names the unread agents in one line; the checklist offers each, and checking one checks the
+    first window of its automatic order (§5).
 
 **Decisions owed:** none. Gemini 4 Argon Weekly can be checked in the checklist (D21); it has no place in
 Antigravity's automatic order, which D11 keeps at four dots.
@@ -133,21 +148,21 @@ Antigravity's automatic order, which D11 keeps at four dots.
 | P2 | Trial: `grok agent stdio` with ACP `_x.ai/billing` (D9). The protocol and the answer, then, after the token expires at 02:33 UTC, whether one run renews it and `grok` still signs in afterwards | done; adopted (D9, A3); your `grok` sign-in check owed | the protocol, live 2026-11-17 21:33 on the Mac: `initialize` 26 ms, `_x.ai/billing` 215 ms, 0.9 s in all, exited by itself; `auth.json` was untouched (its token still valid). The renewal needs three things: a new `expires_at` in `auth.json`; the billing endpoint answering with the new token; and a later `grok` session starting with no sign-in prompt. The first two hold, and you adopted it before the third was checked. Live 2026-11-19 10:17 on Windows, grok 1.0.77, the token expired since 2026-11-11: `initialize` answered in 811 ms, and grok rewrote `auth.json` at 10:17:19 with `expires_at` 16:17:19; `_x.ai/billing` answered in 154 ms; the REST billing endpoint answered with the new token; 1.3 s in all, exited by itself. Owed: you start `grok` and it asks for no sign-in. The run also started grok's own updater (§1). Rerun with `node tools/cli-login-times.js grok`, `node tools/cli-rpc-probe.js grok`, `node tools/cli-login-times.js grok` |
 | S1 | Dev layout (§8): `src/index.js`, `src/vscode/`, `src/macos/`, `src/windows/`, `src/shared/`, `src/features/<feature>/`; plain CommonJS with no compiler boilerplate; `out/`, `FORK.md`, `changelog.md`, `l10n/` and `package.nls*.json` removed | built | `module-boundaries.test.js` (§11) passes; `grep -rn "__importStar\|sourceMappingURL" src/` finds nothing |
 | S2 | Logger: `src/shared/log.js` with mvu-helper's `createModuleLog` API, the `AgentUsage` output channel as its sink, `agentUsage.logVerbosity`; every `catch` logs (§9) | built | `log.test.js` (gating per level, source tags, sink swap); `module-boundaries.test.js`: `console.` only in `shared/log.js`, and every `catch` logs, answers a failure or is marked `EXPECTED:`; `shared.test.js`: unparseable credentials text never reaches the log |
-| S3 | Identity `kritblade.agent-usage` 0.4.6, display name AgentUsage, its own icon (D19), `main: ./src/index.js`, the commands and settings of §7 | built | `python3 tools/build-icon.py` wrote the SVG and the 256 px PNG from one geometry; Quick Look's render of the SVG matched the PNG. `npm run package` built `dist/agent-usage-0.4.6.vsix` on Windows (38 files, 78.0 KB, no `plans/`, `tests/`, `tools/`, `.vscode-test/`, upstream's `icon.png` or the SVG); `settings.test.js`: the five commands match between `package.json` and `src/index.js`, and every declared setting is read |
+| S3 | Identity `kritblade.agent-usage` 0.4.7, display name AgentUsage, its own icon (D19), `main: ./src/index.js`, the commands and settings of §7 | built | `python3 tools/build-icon.py` wrote the SVG and the 256 px PNG from one geometry; Quick Look's render of the SVG matched the PNG. `npm run package` built `dist/agent-usage-0.4.7.vsix` on Windows (38 files, 79.03 KB, no `plans/`, `tests/`, `tools/`, `.vscode-test/`, upstream's `icon.png` or the SVG); `settings.test.js`: the five commands match between `package.json` and `src/index.js`, and every declared setting is read |
 | A1 | Claude reader: the env token, then the store Claude Code itself uses on the OS (D12, §1); `five_hour`, `seven_day`, `limits[]` | built; macOS verified live | `claude-usage-core.test.js` on the 2026-11-17 answer, the service name, the keychain account and the rollout check; live 21:51 through `tools/read-agent-usage.js` from the keychain: 5h 27%, Weekly 78%, Fable 2%, plan `max · default_claude_max_5x`, 390 ms. The Windows path waits on V2 |
 | A2 | Codex reader per D13: `codex -s read-only -a never app-server`, method `account/rateLimits/read`; windows classified by length only (D4) | built; verified live | `codex-usage-core.test.js` on the P1 answer (a weekly window in the primary slot, a window without a length dropped); live 21:51: 5h 11%, Weekly 40%, plan `plus`, 3 free resets, 608 ms; Codex exits by itself |
 | A3 | Grok reader: `auth.json` in `GROK_HOME` and the `billing?format=credits` endpoint (§1). Once the token has expired, `grok agent stdio` (`agentUsage.grokCommand`) with `GROK_DISABLE_AUTOUPDATER=1` is sent ACP `initialize`, so grok renews the token itself, and the file is read again; a token grok could not renew waits 15 minutes before grok is started for it again. AgentUsage never renews or writes the token (D9) | built; verified live, the renewal inside VS Code on the Mac | `grok-usage-core.test.js` on the 2026-11-17 and 2026-11-19 answers (the product split becomes the breakdown; a missing percentage reads 0%), the agent's environment, and the wait after a failed renewal. Live 2026-11-17 21:51 on the Mac: Weekly 16% (GrokChat 13%, GrokBuild 3%), 314 ms. Live 2026-11-19 10:25 on Windows: with the token grok renewed in P2, Weekly 0% in 300 ms; against a throwaway `GROK_HOME` holding an expired session with a fake refresh token, token expired in 1.6 s, a second read at once started no grok, grok started no updater and no `OpenConsole.exe`, and the real `auth.json` was untouched. Grok's renewal itself is P2. Live 2026-11-19 11:18 on the Mac, VS Code 0.4.3 with grok 1.0.88 and the token expired: AgentUsage activated at 11:18:27.6; grok's own log (`~/.grok/logs/unified.jsonl`) shows ACP `initialize` running `oidc try_refresh_pure succeeded` and `auth update disk written` at 11:18:28.36, and `auth.json` then expired at 17:18:28; `node tools/read-agent-usage.js grok` read Weekly 0% in 253 ms. At 11:15, before that restart, the popup read `TypeError: The "file" argument must be of type string. Received undefined`: grok was started with no command, because `agentUsage.grokCommand` had no value. The likely cause, not reproduced: 0.4.3's code ran before VS Code had loaded 0.4.3's setting declarations, so neither the setting nor its declared default existed; the full restart cleared it |
 | A4 | Antigravity reader: `agy -p /quota --output-format json --log-file <null device>` with `AGY_CLI_DISABLE_AUTO_UPDATE=true` (§1), run only once `oauth2.googleapis.com:443` connects, with no System32 or SysWOW64 on its PATH on Windows, and stopped at its sign-in request (D22); a failed run is told in its JSON answer's `error` | built; verified live on Windows; no tab after a real wake owed | `antigravity-usage-core.test.js` on the 2026-11-17 and 2026-11-23 outputs, the process options (the variable set with every other one kept; on Windows, PATH without the system folders), the sign-in request in both of agy's wordings, and agy's log lines left out. Live 2026-11-24 on Windows with 0.4.6's reader: `node tools/read-agent-usage.js antigravity` read four windows in 2.9 s; with `net.connect` sent to an unresolvable host, `oauth2.googleapis.com cannot be reached (ENOTFOUND), so agy was not run` in 24 ms, and no agy started; a stand-in agy printing agy's "Authentication required. Please visit the URL to log in:" and waiting was stopped in 196 ms with "agy needs a sign-in: run … and sign in"; the real agy with `AGY_ADC_AUTH=true` the same in 244 ms. The real sign-in path with an expired token was measured with agy directly at 11:54 (§1); through the reader at 12:49 the token had been renewed the moment it came due, by a process other than AgentUsage's. Owed: after a sleep of over an hour, no tab, no `rundll32` started by `agy.exe` in the process-start audit (Security event 4688), and the dots updating once the network is back. Earlier: live 2026-11-17 21:51 on the Mac: Gemini 5h 8%, Gemini Weekly 2%, Claude and GPT 5h 0%, Claude and GPT Weekly 0%, 3.2 s; the agy log folder held 5 files before and after. Live 2026-11-19 09:37 on Windows, `node tools/read-agent-usage.js antigravity` with agy's update check due: read Gemini Weekly 2% and Claude and GPT Weekly 0% in 3.2 s (the stale sign-in's answer, §1) and started no `agy --bg-updater`, while VS Code's 0.4.1 started one, its `agy --version` and an `OpenConsole.exe` 2.5 s later. After signing in again, 09:53: five windows, Gemini 5h, Gemini Weekly, Claude and GPT 5h, Claude and GPT Weekly and Gemini 4 Argon Weekly, all 0%, 3.3 s |
 | H1 | Windows Credential Manager read (`src/windows/credential-manager.js`): PowerShell calling `CredReadW` for `Claude Code-credentials/claude-code-user`, decoded as UTF-8, with the `#0…#n` / `#m` chunks joined (D12) | built; unverified | `claude-usage-core.test.js`: the chunk joining, the target name and the rollout check; the PowerShell side waits on V2 (`cmdkey /list` shows the entry, and Claude's dots on Windows match `/usage` in `claude`) |
 | U1 | Window model: every reader answers `{ windows[], plan?, notes?, fetchedAt }` (§2) | built | the four core tests check each window's `id` and `label` against the §2 table |
-| U2 | Polling: a read per agent every 60 s by default (D16), §6's backoff, one read per agent at a time, a re-read after a reset passes, and a redraw as each agent lands (§6) | built | `usage-polling-core.test.js` (both backoff sequences, a longer retry-after, a forced read never cutting a rate-limit wait, a reset passed only after the reading and the 60 s guard); `settings.test.js` reads the 60 s default with no warning; V1 owes the look at Claude and Grok drawing before agy |
+| U2 | Polling: a read every 60 s by default (D16) of each agent to read, which with dots checked is only those with a checked dot (D23); §6's backoff, one read per agent at a time, a re-read after a reset passes, and a redraw as each agent lands (§6) | built | `usage-polling-core.test.js` (both backoff sequences, a longer retry-after, a forced read never cutting a rate-limit wait, a reset passed only after the reading and the 60 s guard); `usage-polling.test.js`: with dots checked, an agent without one is never read, even by a forced read, and with none checked every enabled agent is read once, in settings order; `extension-activation.test.js`: a change to the checked dots reads at once, and never an agent without a checked dot; `settings.test.js` reads the 60 s default with no warning; V1 owes the look at Claude and Grok drawing before agy |
 | U3 | Status bar: at most `agentUsage.maxStatusBarDots` dots, either the checked ones or, with none checked, automatic placement (§3); the names left out with `agentUsage.isAgentNameShown` off (D15), and then each window's compact label in place of its model names (D20); `$(warning)` beside an agent whose last read failed | built | `usage-display-core.test.js`, with the real agent descriptors: every row of §3's automatic table, limits of 1 and 8, a window outside the order, §3's checked example, the limit cutting checked dots, a checked window without a reading, names hidden, compact labels only with names hidden, a failed agent, nothing connected; `antigravity-usage-core.test.js`: each group's compact label, and none for a group without an icon. Live 2026-11-19 on Windows, agy's reading with names off and two dots: `$(rocket) 🟢 $(google-gemini) 5h 0% · 🟢 $(google-gemini) Weekly 0%`. Owed: the look of the icons in the status bar after the reload (V2) |
-| U4 | Choosing dots: AgentUsage: Choose Status Bar Dots, opened by the popup's **Status bar dots** link, as one checklist of every window with a reading that writes `agentUsage.statusBarDots` (D21, §5). The setting declares no window: one `patternProperties` entry, `^(claude\|codex\|grok\|antigravity)/.+$` to a boolean, and no `additionalProperties`, so the settings page shows its instruction and **Edit in settings.json** | built; verified live on the Mac | `settings.test.js`: checked keys read as keys; saving none removes the setting; the setting declares no properties and no `additionalProperties`, every automatic-order window and `antigravity/gemini-argon-wtu-weekly` match its key pattern, and its description names the popup's link label. In VS Code's source (1.131 and 1.147), an object setting gets checkboxes only from declared boolean `properties` with no `additionalProperties` (`preferencesModels.ts`), and a `patternProperties` object without `additionalProperties` or a `.*` pattern is drawn as **Edit in settings.json** (`getObjectSettingSchemaType`). `dot-choice.test.js`: the bar's dots come checked; a change is saved; unchanged automatic placement saves nothing; none checked saves none; a checked window without a reading is kept; Escape; more than the limit, with its notice; the notice with no reading. `node tools/popup-check.js` on the Mac, VS Code 1.147: the settings page shows 0 dot checkboxes, the instruction, and **Edit in settings.json** |
-| U5 | Popup: one table per agent with a reading or a failed read, the Not connected and Reading lines, four links: Refresh, Settings, Status bar dots, Log (§4); built at each redraw, never on opening (D16); opened at once by a click (D17); closed by any of its links (D18) | built; verified live | `usage-display-core.test.js` checks the markdown (tables, the empty Resets cell, the breakdown, notes, each failure line, the four links in order); `extension-activation.test.js`: the click command is `agentUsage.showUsagePopup` (hidden from the Command Palette) and runs `workbench.action.showHover`; each of the four links hides and shows the item before it acts. `node tools/popup-check.js`, live in an isolated VS Code 1.146 with real mouse events: the click opened it in 23–50 ms against 1528–1539 ms for a resting mouse; a click elsewhere closed it; its Settings link closed it and opened the page filtered to `@ext:kritblade.agent-usage`; the item kept its neighbours (`status.notifications`, `chat.statusBarEntry`). V1 owes your look |
-| T1 | Tests run with `npm test` (`node --test "tests/*.test.js"`); no `vscode` needed | built | 94 pass on Windows; the Mac ran 89 before D22. Expected paths are built with `path.join`, so they hold on both OSes. `node tools/mutation-check.js` breaks 41 rules one at a time, and each one fails a test: 41 of 41 caught on Windows; the Mac caught 37 of 37 before D22. A mutant's line breaks follow the file's, so the mutants that span lines apply to Windows' CRLF checkout too. The rules: the click opening the popup, its command hidden from the palette, a popup link closing the popup, closing dropping the entry, the checked filter, the checked limit, the checked-or-automatic switch, the fair share, names hidden, compact labels with names hidden, agy's compact labels, the separator between agents, the Settings link, the No reading now group, unchanged automatic placement saving nothing, checked keys listed, the over-limit notice, saving none removing the setting, only true checkboxes counting, the settings page filter, the 60 s default, the dot setting pointing to Status bar dots, Codex's automatic order, the 80% colour, not connected being no failure, the backoff doubling, a forced read never cutting a rate limit, grok's own updater off for `grok agent stdio`, Grok's missing percentage reading 0%, the wait after a failed Grok renewal, Grok's expiry check, agy's `remaining_fraction` inversion, agy's auto-update off for the quota read, no `rundll32` on agy's PATH on Windows, agy's sign-in request seen, a failed agy run told in its JSON answer's `error`, agy's log lines left out of a failure, the keychain account rule, Codex's weekly-by-length, Claude's model windows, credentials text kept out of the log |
+| U4 | Choosing dots: AgentUsage: Choose Status Bar Dots, opened by the popup's **Status bar dots** link, as one checklist of every window with a reading, then each unread agent (D23), that writes `agentUsage.statusBarDots` (D21, §5). The setting declares no window: one `patternProperties` entry, `^(claude\|codex\|grok\|antigravity)/.+$` to a boolean, and no `additionalProperties`, so the settings page shows its instruction and **Edit in settings.json** | built; verified live on the Mac | `settings.test.js`: checked keys read as keys; saving none removes the setting; the setting declares no properties and no `additionalProperties`, every automatic-order window and `antigravity/gemini-argon-wtu-weekly` match its key pattern, and its description names the popup's link label. In VS Code's source (1.131 and 1.147), an object setting gets checkboxes only from declared boolean `properties` with no `additionalProperties` (`preferencesModels.ts`), and a `patternProperties` object without `additionalProperties` or a `.*` pattern is drawn as **Edit in settings.json** (`getObjectSettingSchemaType`). `dot-choice.test.js`: the bar's dots come checked; a change is saved; unchanged automatic placement saves nothing; none checked saves none; a checked window without a reading is kept; an unread agent's entry saves its first window (D23); Escape; more than the limit, with its notice; the notice with no reading. `usage-display-core.test.js`: the Not read group lists each unread agent unchecked, valued with its first window. `node tools/popup-check.js` on the Mac, VS Code 1.147: the settings page shows 0 dot checkboxes, the instruction, and **Edit in settings.json** |
+| U5 | Popup: one table per agent read with a reading or a failed read, the Not connected, Not read (D23) and Reading lines, four links: Refresh, Settings, Status bar dots, Log (§4); built at each redraw, never on opening (D16); opened at once by a click (D17); closed by any of its links (D18) | built; verified live | `usage-display-core.test.js` checks the markdown (tables, the empty Resets cell, the breakdown, notes, each failure line, the Not read line with no table for an unread agent, the four links in order); `extension-activation.test.js`: the click command is `agentUsage.showUsagePopup` (hidden from the Command Palette) and runs `workbench.action.showHover`; each of the four links hides and shows the item before it acts. `node tools/popup-check.js`, live in an isolated VS Code 1.146 with real mouse events: the click opened it in 23–50 ms against 1528–1539 ms for a resting mouse; a click elsewhere closed it; its Settings link closed it and opened the page filtered to `@ext:kritblade.agent-usage`; the item kept its neighbours (`status.notifications`, `chat.statusBarEntry`). V1 owes your look |
+| T1 | Tests run with `npm test` (`node --test "tests/*.test.js"`); no `vscode` needed | built | 100 pass on Windows; the Mac ran 89 before D22. Expected paths are built with `path.join`, so they hold on both OSes. `node tools/mutation-check.js` breaks 46 rules one at a time, and each one fails a test: 46 of 46 caught on Windows; the Mac caught 37 of 37 before D22. A mutant's line breaks follow the file's, so the mutants that span lines apply to Windows' CRLF checkout too. The rules: the click opening the popup, its command hidden from the palette, a popup link closing the popup, closing dropping the entry, the checked filter, the checked limit, the checked-or-automatic switch, the fair share, names hidden, compact labels with names hidden, agy's compact labels, the separator between agents, the Settings link, the No reading now group, an agent without a checked dot not read, the poller reading only those agents, the popup's Not read line, the checklist's Not read group, a dot change reading at once, unchanged automatic placement saving nothing, checked keys listed, the over-limit notice, saving none removing the setting, only true checkboxes counting, the settings page filter, the 60 s default, the dot setting pointing to Status bar dots, Codex's automatic order, the 80% colour, not connected being no failure, the backoff doubling, a forced read never cutting a rate limit, grok's own updater off for `grok agent stdio`, Grok's missing percentage reading 0%, the wait after a failed Grok renewal, Grok's expiry check, agy's `remaining_fraction` inversion, agy's auto-update off for the quota read, no `rundll32` on agy's PATH on Windows, agy's sign-in request seen, a failed agy run told in its JSON answer's `error`, agy's log lines left out of a failure, the keychain account rule, Codex's weekly-by-length, Claude's model windows, credentials text kept out of the log |
 | M1 | README for AgentUsage: what it shows, where each number comes from on each platform, settings, the popup and the hover delay, the upstream MIT credit | built | every `agentUsage.*` key in the README exists in `package.json` and the reverse; the four command titles it names match `package.json` (the fifth, the click's, is hidden from the palette); the endpoints, the JSON-RPC method, agy's arguments and both credential names it quotes are found in `src/` |
 | V1 | Live on this Mac: package with `vsce`, install, all four agents read; the old fork uninstalled (D8) | 0.4.1 installed; old fork uninstalled; reload and your look owed | `code --list-extensions` shows `kritblade.agent-usage@0.4.1`, the only AgentUsage identity installed, and no `claude-codex-usage-keychain`. The open window keeps its earlier copy until it reloads. `tools/popup-check.js` passed against this source in an isolated VS Code. Owed after **Developer: Reload Window**: the status bar text, the icon in the Extensions view, the click popup and its four links closing it, the checklist, and names off |
-| V2 | Live on your Windows machine: install the same VSIX, Claude read from Credential Manager or the file, Grok from its file, Codex and `agy` run | 0.4.6 installed; agy's read verified; the rest owed | `code --list-extensions` shows `kritblade.agent-usage@0.4.6`; agy's read is in A4. Owed after **Developer: Reload Window** in every VS Code window: Claude, Grok and Codex in the status bar, and a 30-minute watch of process creation (`Win32_Process` creation events) with no `agy --bg-updater`, `agy --version` or `OpenConsole.exe -Embedding` |
+| V2 | Live on your Windows machine: install the same VSIX, Claude read from Credential Manager or the file, Grok from its file, Codex and `agy` run | 0.4.7 installed; agy's read verified; the rest owed | `code --list-extensions` shows `kritblade.agent-usage@0.4.7`; agy's read is in A4. Owed after **Developer: Reload Window** in every VS Code window: Antigravity, which has no checked dot, under Not read with no `agy` started (D23); Claude, Grok and Codex in the status bar, and a 30-minute watch of process creation (`Win32_Process` creation events) with no `agy --bg-updater`, `agy --version` or `OpenConsole.exe -Embedding` |
 
 ---
 
@@ -338,7 +353,7 @@ There is one item on the right, and clicking any dot opens §4's popup. Which wi
 `agentUsage.statusBarDots` (§5):
 - **Some dots checked**: exactly the checked windows that have a reading show, up to `agentUsage.maxStatusBarDots`.
   They are ordered by agent (`agentUsage.agents`), then by each reading's window order. A checked window with no
-  reading is skipped and comes back with its agent.
+  reading is skipped and comes back with its agent. An agent with no checked dot is not read at all (§6, D23).
 - **None checked: automatic placement**, in three steps:
   1. **Who**: the agents in `agentUsage.agents` order (default Claude, Codex, Grok, Antigravity) that have a reading.
   2. **Fair share**: with `n` such agents and the limit (4), each agent shows the first ⌊4 ÷ n⌋ windows of its
@@ -366,8 +381,8 @@ placement never picks it.
 | all four | 1 | Claude 5h · Codex 5h · Grok Weekly · Antigravity Gemini 5h |
 
 **A checked example:** with `claude/session`, `claude/weekly` and `codex/weekly` checked and all four agents connected,
-the status bar shows Claude 5h and Weekly, then Codex Weekly. Grok and Antigravity get no dot, but both stay in the
-hover.
+the status bar shows Claude 5h and Weekly, then Codex Weekly. Grok and Antigravity get no dot, so neither is read,
+and the hover names both under Not read (D23).
 
 ````
 $(sparkle) Claude 🟢 5h 4% | $(hubot) Codex 🟢 5h 12% | $(zap) Grok 🟢 Weekly 16% | $(rocket) Antigravity 🟢 Gemini 5h 8%
@@ -393,7 +408,8 @@ $(sparkle) 🟢 5h 4% | $(hubot) 🟢 5h 12% | $(zap) 🟢 Weekly 16% | $(rocket
 ## 4. The popup
 
 This is VS Code's own hover for the item (D7): markdown with tables, codicons and command links (`isTrusted` limited to
-AgentUsage's five commands). Each connected agent gets one block, whether or not it has a dot:
+AgentUsage's five commands). Each connected agent that is read gets one block, whether or not the status bar shows
+its dots:
 
 ````
 **$(sparkle) Claude Code** · max · default_claude_max_5x
@@ -410,7 +426,9 @@ Updated 20:31 · 2m ago
 - A window with no reset time leaves the Resets cell empty.
 - A breakdown prints under its table: `GrokChat 13% · GrokBuild 3%`.
 - A failed last read adds one line under "Updated", such as `⚠ The usage API answered 429; next try in 5m.`
-- **Not connected**: one line names each enabled agent that has no credential, or whose CLI is missing, with what to
+- **Not read (no dot checked)**: one line names each enabled agent left unread because dots are checked and none is
+  its own (D23). Its table is not shown, even from a reading taken before its dots were unchecked.
+- **Not connected**: one line names each agent read that has no credential, or whose CLI is missing, with what to
   run (`claude`, `codex`, `grok`, `agy`).
 - **Footer**: `$(refresh) Refresh · $(gear) Settings · $(checklist) Status bar dots · $(output) Log`, each a command
   link. Settings opens VS Code's settings page filtered to `@ext:kritblade.agent-usage` (D14).
@@ -446,12 +464,16 @@ writes it (D21):
   - One checklist of every window that has a reading, grouped by agent: `<dot> <label> — <percent> · resets in
     <time>`.
   - The dots now on the status bar come checked.
+  - Each unread agent (D23) follows under "Not read (no dot checked)" as one unchecked entry: `<agent> — check to
+    read it and show its first window`. Checking it saves the first window of the agent's automatic order (§3), so
+    the agent is read at once and its windows join the checklist.
   - Checked windows that have no reading are listed under "No reading now", so they stay checked unless unchecked.
   - Accepting saves the checked ones. Escape changes nothing.
 
 How the choice applies:
-- **None checked** is automatic placement (§3). Unchecking every box, or accepting the checklist with none checked,
-  goes back to it. Saving none removes the setting.
+- **None checked** is automatic placement (§3), and every enabled agent is read. Unchecking every box, or accepting
+  the checklist with none checked, goes back to it. Saving none removes the setting.
+- **Some checked**: only the agents with a checked dot are read (D23).
 - **Accepting the checklist unchanged while placement is automatic** saves nothing, so placement stays automatic.
 - **More checked than `agentUsage.maxStatusBarDots`**: the first ones in status bar order show. The checklist says so
   when it saves.
@@ -464,7 +486,9 @@ How the choice applies:
 
 ## 6. Polling
 
-- Every `agentUsage.refreshIntervalSeconds` (default 60, minimum 30), each enabled agent is read (D16).
+- Every `agentUsage.refreshIntervalSeconds` (default 60, minimum 30), each agent to read is read (D16): with dots
+  checked, the enabled agents with a checked dot; with none checked, every enabled agent (D23). An agent not read runs
+  nothing, and keeps its backoff for when it is checked again.
 - **Each VS Code window reads on its own.** With three windows open, each provider is read three times a minute.
 - **One read per agent at a time.** agy takes about 3 s and an HTTP read can take up to 15 s, so a slow read is never
   doubled.
@@ -479,7 +503,8 @@ How the choice applies:
 - **Settings changes:**
   - A change to `agents`, `refreshIntervalSeconds`, `codexCommand`, `grokCommand` or `antigravityCommand` restarts the timer and
     reads now.
-  - A change to `statusBarDots`, `maxStatusBarDots` or `isAgentNameShown` only redraws.
+  - A change to `statusBarDots` reads the agents to read now, unforced, so a backoff still holds, and redraws (D23).
+  - A change to `maxStatusBarDots` or `isAgentNameShown` only redraws.
   - A change to `logVerbosity` takes effect at once.
 
 ## 7. Settings, commands, identity
@@ -488,10 +513,10 @@ The settings page lists them in this order (each setting's `order`):
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `agentUsage.statusBarDots` | `{}`, none checked | the dots to show, chosen in the **Status bar dots** checklist and shown on the settings page as an instruction and **Edit in settings.json**; none checked is automatic placement (§3, §5, D21) |
+| `agentUsage.statusBarDots` | `{}`, none checked | the dots to show, chosen in the **Status bar dots** checklist and shown on the settings page as an instruction and **Edit in settings.json**; none checked is automatic placement (§3, §5, D21); with any checked, only agents with a checked dot are read (D23) |
 | `agentUsage.maxStatusBarDots` | `4` (1–8) | most dots the status bar shows |
 | `agentUsage.isAgentNameShown` | `true` | each agent's name beside its icon on the status bar; off leaves the icons only (D15) |
-| `agentUsage.agents` | `["claude", "codex", "grok", "antigravity"]` | agents to read, in status bar order; the first one takes the dots left over in automatic placement |
+| `agentUsage.agents` | `["claude", "codex", "grok", "antigravity"]` | agents that may be read, in status bar order; with dots checked, only those with a checked dot are (D23); the first one takes the dots left over in automatic placement |
 | `agentUsage.refreshIntervalSeconds` | `60` (minimum 30) | polling interval (D16) |
 | `agentUsage.codexCommand` | `codex` | the command run for Codex (`<command> -s read-only -a never app-server`), found on VS Code's `PATH` |
 | `agentUsage.grokCommand` | `grok` | the command started when Grok's stored token has expired (`<command> agent stdio`), so grok renews it; found on VS Code's `PATH` |
@@ -507,7 +532,7 @@ The settings page lists them in this order (each setting's `order`):
 | `agentUsage.showLog` | AgentUsage: Show Log |
 
 **Identity**:
-- `kritblade.agent-usage` 0.4.6, with display name AgentUsage. It replaces the old fork, which is uninstalled (D8).
+- `kritblade.agent-usage` 0.4.7, with display name AgentUsage. It replaces the old fork, which is uninstalled (D8).
 - **Icon**: `images/agent-usage-icon.png` (256 px), drawn with `images/agent-usage-icon.svg` by
   `python3 tools/build-icon.py` (Pillow) from one geometry (D19). Each row is one agent's meter in status bar order, five
   segments each: Claude `#E07B53` (3 filled), Codex `#ECEEF2` (4), Grok `#A48BFA` (2), Antigravity `#4F8EF7` (3). No
@@ -565,8 +590,9 @@ AgentUsage/
         ├── grok-usage/             index.js · grok-usage-core.js · grok-usage.js
         ├── antigravity-usage/      index.js · antigravity-usage-core.js · antigravity-usage.js
         ├── usage-polling/          index.js · usage-polling-core.js (backoff, reset check) · usage-polling.js (timers)
-        └── usage-display/          index.js · usage-display-core.js (placing dots, status text, hover markdown, checklist
-                                    entries) · dot-choice.js (the §5 checklist flow; editor calls passed in)
+        └── usage-display/          index.js · usage-display-core.js (which agents are read, placing dots, status text,
+                                    hover markdown, checklist entries) · dot-choice.js (the §5 checklist flow; editor
+                                    calls passed in)
 ````
 
 **Agents plug in, nothing imports them.** Each agent's barrel exports one descriptor:
@@ -641,7 +667,8 @@ the path (P4).
 | agy cannot renew its token while the network check passes (a lapsed sign-in, or the network dropping within the second) | agy asks for a sign-in and is stopped at once; the popup says to run `agy` and sign in; retries back off to an hour. On Windows no page opens (D22) | on macOS, a sign-in page per retry until you sign in |
 | the network reaches Google only through a proxy | the network check fails, so agy is never run | Antigravity is not read |
 | a provider adds or drops a window | the popup follows the answer; a checked window that vanished is skipped, and a new one can be checked from the checklist | none |
-| many VS Code windows are open | each reads every agent each minute (§6), so Claude's usage endpoint may answer 429 | numbers age during the backoff |
+| an agent's CLI asks for a sign-in you do not want to give | with another agent's dot checked, leave its dots unchecked: it is not read, and its CLI never runs (D23) | its numbers are not shown |
+| many VS Code windows are open | each reads every agent to read each minute (§6), so Claude's usage endpoint may answer 429 | numbers age during the backoff |
 | Grok moves its billing route (it is undocumented) | error `HTTP 404` in the popup | Grok's numbers stop until the route is updated |
 
 ## 11. Tests
@@ -670,17 +697,22 @@ All run under `npm test` (`node --test "tests/*.test.js"`), with no `vscode`.
   Gemini 4 Argon), and none for a group without an icon.
 - `usage-polling-core.test.js`: both backoff sequences; a longer `retry-after`; a forced read never cutting a
   rate-limit wait; a reset that passed after the reading triggering a re-read only after 60 s.
+- `usage-polling.test.js`, the poller with stand-in agents that count their reads, under usage display's rule: with
+  dots checked, an agent without one is never read, even by a forced read; with none checked, every enabled agent is
+  read once, in settings order (D23).
 - `usage-display-core.test.js`, with the real agent descriptors, so their automatic orders are what is tested:
   - automatic placement: every row of §3's table, limits of 1 and 8, a window outside the order left out;
   - checked dots: §3's checked example, the limit cutting in status bar order, a checked window without a reading;
   - the status text: the segments, names hidden, compact labels with names hidden and full labels with names shown,
     a failed agent, nothing to show;
-  - the popup: the tables, the empty Resets cell, the breakdown, notes, each failure line, Not connected, Reading, the
-    four links;
-  - the checklist entries: grouped by agent, checked as given, and the "No reading now" group.
+  - which agents are read: with dots checked, those with a checked dot; with none, every enabled agent (D23);
+  - the popup: the tables, the empty Resets cell, the breakdown, notes, each failure line, Not connected, Not read with
+    no table for an unread agent, Reading, the four links;
+  - the checklist entries: grouped by agent, checked as given, the "Not read (no dot checked)" group, and the "No
+    reading now" group.
 - `dot-choice.test.js`: the §5 checklist with a scripted picker (the status bar's dots come checked, a change saved,
-  unchanged automatic placement saving nothing, none checked saving none, Escape, more than the limit, the notice
-  with no reading).
+  unchanged automatic placement saving nothing, none checked saving none, an unread agent's entry saving its first
+  window, Escape, more than the limit, the notice with no reading).
 - `settings.test.js`, against a stand-in for `vscode` that answers `package.json`'s declared defaults:
   - the defaults read back with no warning, and every declared setting is read;
   - checked dots read as their keys; a wrong value falls back to its default with a warning;
@@ -690,9 +722,10 @@ All run under `npm test` (`node --test "tests/*.test.js"`), with no `vscode`.
     pattern, and its description names the popup's **Status bar dots** link (D21); the five commands match between
     `package.json` and `src/index.js`.
 - `extension-activation.test.js`: `src/index.js` activated against a stand-in for `vscode` and four agents that read
-  nothing:
+  nothing but count their reads:
   - the click runs `workbench.action.showHover`, and its command is hidden from the Command Palette (D17);
-  - each popup link hides and shows the item, which closes the popup, before it acts (D18).
+  - each popup link hides and shows the item, which closes the popup, before it acts (D18);
+  - a change to the checked dots reads at once, and never an agent without a checked dot (D23).
 - `node tools/popup-check.js`, live: §4's measurement in an isolated VS Code; it opens a VS Code window for about
   half a minute.
 - `log.test.js`: each level's gate; the source and sub-tags; error and object formatting.
@@ -703,7 +736,7 @@ All run under `npm test` (`node --test "tests/*.test.js"`), with no `vscode`.
   - `console.` appears only in `shared/log.js`; every `catch` logs, answers a failure, or is marked `EXPECTED:`.
 - `extension-load.test.js`: `src/index.js` and every module it requires load against an empty stand-in for `vscode`.
 - **Mutants**: `node tools/mutation-check.js` breaks one rule at a time, restores the file, and reports any rule no
-  test catches (T1 lists the 37).
+  test catches (T1 lists the 46).
 
 ## 12. Not in this plan
 

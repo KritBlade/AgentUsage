@@ -188,7 +188,7 @@ test('the hover lists every agent: tables, breakdown, notes, failures, not conne
         { agent: AGENTS.antigravity, lastResult: undefined, backoff: { nextAllowedMs: 0 } },
     ];
     states[0].lastSnapshot = { ...states[0].lastSnapshot, plan: 'max · default_claude_max_5x', notes: ['3 free resets'] };
-    const markdown = display.buildHoverMarkdown({ states, now: NOW, commandIds: COMMAND_IDS });
+    const markdown = display.buildHoverMarkdown({ states, unreadAgents: [], now: NOW, commandIds: COMMAND_IDS });
     assert.match(markdown, /\*\*\$\(sparkle\) Claude Code\*\* · max · default\\_claude\\_max\\_5x/);
     assert.match(markdown, /\| 🟢 \| 5h \| ▱▱▱▱▱▱▱▱▱▱ 4% \| in 3h59m · /);
     assert.match(markdown, /\| 🟢 \| Weekly \| ▰▰▰▰▰▰▰▰▱▱ 75% \| in 12h29m · /);
@@ -211,8 +211,29 @@ test('a rate-limited read names the next try', () => {
         lastResult: { isOk: false, reason: 'rate-limited' },
         backoff: { failMs: 300_000, nextAllowedMs: NOW.getTime() + 300_000 },
     });
-    const markdown = display.buildHoverMarkdown({ states: [state], now: NOW, commandIds: COMMAND_IDS });
+    const markdown = display.buildHoverMarkdown({ states: [state], unreadAgents: [], now: NOW, commandIds: COMMAND_IDS });
     assert.match(markdown, /⚠ The usage API answered 429; next try in 5m\./);
+});
+
+test('with dots checked, only the agents with a checked dot are read; with none checked, every enabled agent is', () => {
+    const agents = ['claude', 'codex', 'grok', 'antigravity'];
+    const checkedDotKeys = ['grok/credits', 'claude/session', 'claude/weekly', 'codex/session', 'unknown/weekly'];
+    assert.deepEqual(display.agentIdsToRead({ agents, checkedDotKeys }), ['claude', 'codex', 'grok']);
+    assert.deepEqual(display.agentIdsToRead({ agents, checkedDotKeys: [] }), agents);
+    assert.deepEqual(display.agentIdsToRead({ agents: ['codex'], checkedDotKeys: ['claude/session'] }), []);
+});
+
+test('the hover names the unread agents in one line and shows none of their tables', () => {
+    const markdown = display.buildHoverMarkdown({
+        states: [connectedState('claude')],
+        unreadAgents: [AGENTS.grok, AGENTS.antigravity],
+        now: NOW,
+        commandIds: COMMAND_IDS,
+    });
+    assert.match(markdown, /\*\*Not read \(no dot checked\):\*\* Grok · Antigravity/);
+    assert.doesNotMatch(markdown, /GrokChat|Gemini 5h/);
+    const onlyUnread = display.buildHoverMarkdown({ states: [], unreadAgents: [AGENTS.codex], now: NOW, commandIds: COMMAND_IDS });
+    assert.doesNotMatch(onlyUnread, /No agent is enabled/);
 });
 
 test('the checklist groups windows by agent, checks the given keys, and keeps checked keys with no reading', () => {
@@ -221,7 +242,12 @@ test('the checklist groups windows by agent, checks the given keys, and keeps ch
         connectedState('codex'),
         { agent: AGENTS.grok, lastResult: { isOk: false, reason: 'token-expired' }, backoff: { nextAllowedMs: 0 } },
     ];
-    const entries = display.buildDotPickerEntries({ states, checkedKeys: ['codex/weekly', 'grok/credits', 'claude/session'], now: NOW });
+    const entries = display.buildDotPickerEntries({
+        states,
+        unreadAgents: [AGENTS.antigravity],
+        checkedKeys: ['codex/weekly', 'grok/credits', 'claude/session'],
+        now: NOW,
+    });
     assert.deepEqual(
         entries.map((entry) => (entry.isSeparator ? `--${entry.label}` : `${entry.isPicked ? '[x]' : '[ ]'} ${entry.label} = ${entry.value}`)),
         [
@@ -232,12 +258,14 @@ test('the checklist groups windows by agent, checks the given keys, and keeps ch
             '--Codex',
             '[ ] 🟢 5h = codex/session',
             '[x] 🟢 Weekly = codex/weekly',
+            '--Not read (no dot checked)',
+            '[ ] Antigravity = antigravity/gemini-5h',
             '--No reading now',
             '[x] grok/credits = grok/credits',
         ],
     );
     assert.equal(entries[1].description, '4% · resets in 3h59m');
-    assert.deepEqual(display.buildDotPickerEntries({ states: [], checkedKeys: [], now: NOW }), []);
+    assert.deepEqual(display.buildDotPickerEntries({ states: [], unreadAgents: [], checkedKeys: [], now: NOW }), []);
 });
 
 test('time formats', () => {

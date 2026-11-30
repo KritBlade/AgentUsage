@@ -6,6 +6,7 @@ const { placeDots } = require('../src/features/usage-display/usage-display-core.
 const { claudeAgent } = require('../src/features/claude-usage/index.js');
 const { codexAgent } = require('../src/features/codex-usage/index.js');
 const { grokAgent } = require('../src/features/grok-usage/index.js');
+const { antigravityAgent } = require('../src/features/antigravity-usage/index.js');
 
 function state(agent, windowIds) {
     const snapshot = { agentId: agent.id, windows: windowIds.map((id) => ({ id, label: id, usedPercent: 10 })), fetchedAt: new Date() };
@@ -24,7 +25,7 @@ function scriptedPicker(answer) {
     return { pickMany, shown };
 }
 
-async function runChoice({ states = CONNECTED, checkedDotKeys = [], maxStatusBarDots = 4, answer }) {
+async function runChoice({ states = CONNECTED, unreadAgents = [], checkedDotKeys = [], maxStatusBarDots = 4, answer }) {
     const settings = { checkedDotKeys, maxStatusBarDots };
     const placed = placeDots({ states, checkedKeys: checkedDotKeys, maxDots: maxStatusBarDots });
     const { pickMany, shown } = scriptedPicker(answer);
@@ -32,6 +33,7 @@ async function runChoice({ states = CONNECTED, checkedDotKeys = [], maxStatusBar
     const notices = [];
     await chooseStatusBarDots({
         states,
+        unreadAgents,
         placed,
         settings,
         pickMany,
@@ -67,6 +69,17 @@ test('a checked dot with no reading is listed checked, so accepting keeps it', a
     const result = await runChoice({ states, checkedDotKeys: ['grok/credits', 'claude/weekly'], answer: ['claude/weekly', 'grok/credits'] });
     assert.deepEqual(result.checked, ['claude/weekly', 'grok/credits']);
     assert.deepEqual(result.saved, [['claude/weekly', 'grok/credits']]);
+});
+
+test('checking an unread agent saves its first window, so the agent is read again', async () => {
+    const result = await runChoice({
+        unreadAgents: [antigravityAgent],
+        checkedDotKeys: ['claude/session'],
+        answer: ['claude/session', 'antigravity/gemini-5h'],
+    });
+    assert.deepEqual(result.checked, ['claude/session']);
+    assert.equal(result.shown[0].entries.at(-1).value, 'antigravity/gemini-5h');
+    assert.deepEqual(result.saved, [['claude/session', 'antigravity/gemini-5h']]);
 });
 
 test('Escape saves nothing', async () => {

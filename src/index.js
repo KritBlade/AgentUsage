@@ -12,7 +12,13 @@ const { codexAgent } = require('./features/codex-usage/index.js');
 const { grokAgent } = require('./features/grok-usage/index.js');
 const { antigravityAgent } = require('./features/antigravity-usage/index.js');
 const { createUsagePoller } = require('./features/usage-polling/index.js');
-const { placeDots, buildStatusText, buildHoverMarkdown, chooseStatusBarDots } = require('./features/usage-display/index.js');
+const {
+    agentIdsToRead,
+    placeDots,
+    buildStatusText,
+    buildHoverMarkdown,
+    chooseStatusBarDots,
+} = require('./features/usage-display/index.js');
 
 const AGENTS = Object.freeze([claudeAgent, codexAgent, grokAgent, antigravityAgent]);
 const AGENT_IDS = Object.freeze(AGENTS.map((agent) => agent.id));
@@ -38,6 +44,7 @@ function activate(context) {
     const poller = createUsagePoller({
         agents: AGENTS,
         readSettings,
+        selectAgentIdsToRead: agentIdsToRead,
         readEnvironment: () => {
             const settings = readSettings();
             return {
@@ -54,19 +61,20 @@ function activate(context) {
 
     function render() {
         const settings = readSettings();
-        const states = poller.getEnabledStates();
+        const { states, unreadAgents } = poller.getAgentStates();
         const placed = placeCurrentDots(states, settings);
         statusBar.render(
             buildStatusText(states, placed, { isAgentNameShown: settings.isAgentNameShown }),
-            buildHoverMarkdown({ states, now: new Date(), commandIds: COMMAND_IDS }),
+            buildHoverMarkdown({ states, unreadAgents, now: new Date(), commandIds: COMMAND_IDS }),
         );
     }
 
     function chooseDots() {
         const settings = readSettings();
-        const states = poller.getEnabledStates();
+        const { states, unreadAgents } = poller.getAgentStates();
         return chooseStatusBarDots({
             states,
+            unreadAgents,
             placed: placeCurrentDots(states, settings),
             settings,
             pickMany,
@@ -108,6 +116,7 @@ function activate(context) {
         onSettingsChange((affects) => {
             if (affects('logVerbosity')) setLogVerbosity(readSettings().logVerbosity);
             if (POLLING_SETTINGS.some(affects)) poller.restart();
+            else if (affects('statusBarDots')) void poller.readAll(false);
             render();
         }),
     );

@@ -131,7 +131,7 @@ test('the dot setting declares no window of its own: any agent\'s window key is 
         chooseStatusBarDots: 'agentUsage.chooseStatusBarDots',
         showLog: 'agentUsage.showLog',
     };
-    const hover = buildHoverMarkdown({ states: [], now: new Date(), commandIds });
+    const hover = buildHoverMarkdown({ states: [], unreadAgents: [], now: new Date(), commandIds });
     const linkLabel = hover.match(/\[\$\(checklist\) ([^\]]+)\]\(command:agentUsage\.chooseStatusBarDots\)/)?.[1];
     assert.ok(linkLabel, 'the popup has a Status bar dots link');
     assert.ok(statusBarDots.markdownDescription.includes(`click ${linkLabel} in the popup`), `the description names the popup's "${linkLabel}" link`);

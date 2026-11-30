@@ -14,6 +14,7 @@ const DISPLAY = 'src/features/usage-display/usage-display-core.js';
 const CHOICE = 'src/features/usage-display/dot-choice.js';
 const SETTINGS = 'src/vscode/settings.js';
 const POLLING = 'src/features/usage-polling/usage-polling-core.js';
+const POLLER = 'src/features/usage-polling/usage-polling.js';
 const CLAUDE = 'src/features/claude-usage/claude-usage-core.js';
 const GROK = 'src/features/grok-usage/grok-usage-core.js';
 
@@ -28,11 +29,16 @@ const MUTANTS = [
     ['names hidden: compact labels (D20)', DISPLAY, 'isAgentNameShown ? window.label : (window.compactLabel ?? window.label)', 'window.label'],
     ["agy's compact labels", 'src/features/antigravity-usage/antigravity-usage-core.js', 'if (compactLabel) window.compactLabel', 'if (false) window.compactLabel'],
     ['the hover Settings link (D14)', DISPLAY, '            `[$(gear) Settings](command:${commandIds.openSettings})`,\n', ''],
-    ['checklist: the No reading now group', DISPLAY, '    if (unreadKeys.length > 0) {', '    if (unreadKeys.length > 99) {'],
+    ['checklist: the No reading now group', DISPLAY, '    if (missingKeys.length > 0) {', '    if (missingKeys.length > 99) {'],
+    ['an agent without a checked dot is not read (D23)', DISPLAY, "    return agents.filter((agentId) => checkedDotKeys.some(", "    return agents || agents.filter((agentId) => checkedDotKeys.some("],
+    ['the poller reads only the agents to read (D23)', POLLER, 'states: enabled.filter((state) => idsToRead.has(state.agent.id)),', 'states: enabled,'],
+    ['hover: the Not read line (D23)', DISPLAY, '    if (unreadAgents.length > 0) {\n        blocks.push', '    if (unreadAgents.length > 99) {\n        blocks.push'],
+    ['checklist: the Not read group (D23)', DISPLAY, '    if (unreadAgents.length > 0) {\n        entries.push', '    if (unreadAgents.length > 99) {\n        entries.push'],
+    ['a dot change reads at once (D23)', 'src/index.js', "            else if (affects('statusBarDots')) void poller.readAll(false);\n", ''],
     ['the 80% colour (D3)', DISPLAY, "if (percent >= WARNING_PERCENT) return '🟡';", "if (percent > WARNING_PERCENT) return '🟡';"],
     ['not connected is no failure', DISPLAY, " && state.lastResult.reason !== 'not-connected'", ''],
     ['choice: unchanged automatic placement saves nothing', CHOICE, '    if (isAutomatic && hasSameKeys(picked, placedKeys)) return;\n', ''],
-    ['choice: checked keys listed when not automatic', CHOICE, 'checkedKeys: isAutomatic ? placedKeys : settings.checkedDotKeys', 'checkedKeys: placedKeys'],
+    ['choice: checked keys listed when not automatic', CHOICE, 'const checkedKeys = isAutomatic ? placedKeys : settings.checkedDotKeys;', 'const checkedKeys = placedKeys;'],
     ['choice: the over-limit notice', CHOICE, 'if (picked.length > maxDots) {', 'if (picked.length > maxDots + 1) {'],
     ['settings: saving none removes the setting', SETTINGS, ': undefined;\n    return configuration().update', ': {};\n    return configuration().update'],
     ['settings: only true checkboxes count', SETTINGS, '.filter((key) => statusBarDots[key] === true)', ''],
